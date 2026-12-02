@@ -384,3 +384,20 @@ export function hiddenWithData(r: Pick<RubricDef, 'comps'>, groups: SheetGroup[]
   }
   return out
 }
+
+/** Bài tập về nhà của 1 NGÀY trên Bảng chấm điểm (giao cho cả lớp, 02/12): nội dung đang có ở các buổi ngày đó.
+ *  `text` = bài tập nhiều em đang có nhất; `mixed` = các em có bài tập KHÁC nhau (hoặc em có, em chưa). */
+export function dayHomeworkOf(sessions: Array<Pick<Session, 'homework'>>): { text: string; mixed: boolean; filled: number } {
+  const texts = sessions.map((s) => (s.homework ?? '').trim()).filter(Boolean)
+  const count = new Map<string, number>()
+  for (const t of texts) count.set(t, (count.get(t) ?? 0) + 1)
+  const text = [...count].sort((a, b) => b[1] - a[1])[0]?.[0] ?? ''
+  return { text, mixed: count.size > 1 || (texts.length > 0 && texts.length < sessions.length), filled: texts.length }
+}
+
+/** Lưu bài tập cho cả lớp ngày đó: buổi nào cần đổi, và bao nhiêu em đang có bài tập KHÁC sẽ bị thay (phải hỏi lại). */
+export function planDayHomework(sessions: Array<Pick<Session, 'id' | 'homework'>>, text: string): { change: string[]; overwrite: number } {
+  const next = text.trim()
+  const change = sessions.filter((s) => (s.homework ?? '').trim() !== next)
+  return { change: change.map((s) => s.id), overwrite: change.filter((s) => (s.homework ?? '').trim() !== '').length }
+}

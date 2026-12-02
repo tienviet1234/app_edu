@@ -6,6 +6,7 @@ import { sessionScore, sessionComps } from './scoring'
 import {
   sheetGroups, cellView, applySheetEdit, paintFor, parseCellNumber, rowProgress, parsePaste, pasteTargets,
   attFromKey, sessionOnDate, dayMaxOf, ratioTotalOf, type SheetColumn,
+  dayHomeworkOf, planDayHomework,
 } from './gradeSheet'
 
 const P = RUBRICS.primary
@@ -245,5 +246,20 @@ describe('cách xem bảng (chỉ đổi hiển thị)', () => {
     const g = sheetGroups(P)
     expect(hiddenWithData(P, g, { hidden: ['video'] }, [sess({ parts: { video: { full: 10 } } })])).toEqual(['Video bài nói · Quay đầy đủ theo yêu cầu'])
     expect(hiddenWithData(P, g, { hidden: ['video'] }, [sess()])).toEqual([])
+  })
+})
+
+describe('bài tập về nhà cả lớp trên Bảng chấm điểm (02/12)', () => {
+  const hw = (id: string, homework: string) => ({ id, homework })
+  it('cả lớp cùng bài → không lẫn; em có em chưa / bài khác nhau → báo lẫn, lấy bài nhiều em có nhất', () => {
+    expect(dayHomeworkOf([hw('a', 'Unit 3 trang 12'), hw('b', 'Unit 3 trang 12 ')])).toEqual({ text: 'Unit 3 trang 12', mixed: false, filled: 2 })
+    expect(dayHomeworkOf([hw('a', 'Unit 3'), hw('b', '')])).toEqual({ text: 'Unit 3', mixed: true, filled: 1 })
+    expect(dayHomeworkOf([hw('a', 'A'), hw('b', 'B'), hw('c', 'B')])).toMatchObject({ text: 'B', mixed: true })
+    expect(dayHomeworkOf([hw('a', ''), hw('b', '  ')])).toEqual({ text: '', mixed: false, filled: 0 })
+  })
+  it('lưu cho cả lớp: chỉ đổi buổi khác nội dung; đếm em đang có bài KHÁC sẽ bị thay', () => {
+    const p = planDayHomework([hw('a', 'Unit 3'), hw('b', ''), hw('c', 'Unit 2')], 'Unit 3 ')
+    expect(p).toEqual({ change: ['b', 'c'], overwrite: 1 })
+    expect(planDayHomework([hw('a', 'X')], 'X')).toEqual({ change: [], overwrite: 0 })
   })
 })

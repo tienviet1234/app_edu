@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type TextareaHTMLAttributes } from 'react'
 import type { ClassData, Session } from '@/types'
 import { C, SHEET_PAINT } from '@/constants/colors'
 import { Btn } from '@/components/atoms/Btn'
@@ -12,6 +12,7 @@ import {
   sheetGroups, arrangeGroups, cellView, applySheetEdit, applyEvidenceText, toggleTag, rowProgress, parsePaste, pasteTargets,
   attFromKey, sessionOnDate, dayMaxOf, hiddenWithData, readPrefs, DEFAULT_PREFS, isLocked,
   type SheetColumn, type SheetGroup, type SheetPrefs, type Paint,
+  dayHomeworkOf, planDayHomework,
 } from '@/business/gradeSheet'
 import { isMongoid } from '@/utils/mongoid'
 import { todayISO } from '@/utils/format'
@@ -97,19 +98,37 @@ function TextCell({ value, label, r, c, onCommit, onNav, wide, colId }: { value:
   useEffect(() => { setDraft(value) }, [value])
   const p = (draft.trim() ? SHEET_PAINT.text : SHEET_PAINT.empty)
   return (
-    <input
-      type="text" value={draft} data-r={r} data-c={c} data-col={colId} aria-label={label} placeholder="Ghi nhận xét…"
+    <AutoTextarea
+      value={draft} data-r={r} data-c={c} data-col={colId} aria-label={label}
+      placeholder="Ghi nhận xét… (Enter xuống dòng · Ctrl+Enter sang em sau)"
       onChange={(e) => setDraft(e.target.value)}
       onBlur={() => { if (skipBlur.current) { skipBlur.current = false; return } if (draftRef.current !== value) onCommit(draftRef.current) }}
       onKeyDown={(e) => {
         if (e.key === 'Escape') { skipBlur.current = true; setDraft(value); e.currentTarget.blur(); return }
         const el = e.currentTarget
+        // Ô nhận xét nhiều dòng (02/12): Enter = XUỐNG DÒNG (trước đây nhảy sang em khác, không viết được nhiều
+        // dòng). Sang em sau: Ctrl/⌘+Enter hoặc Tab. Mũi tên lên/xuống chỉ rời ô khi con trỏ ở đầu/cuối nội dung.
+        if (e.key === 'Enter' && !(e.ctrlKey || e.metaKey)) return
+        if (e.key === 'ArrowDown' && el.selectionEnd !== el.value.length) return
+        if (e.key === 'ArrowUp' && el.selectionStart !== 0) return
         onNav(e, el.selectionStart === 0 && el.selectionEnd === 0, el.selectionStart === el.value.length)
       }}
-      className={`${wide ? 'h-12 w-full' : 'h-9 w-56'} rounded-lg px-2 text-[13px] outline-none focus:ring-[3px] focus:ring-blue-700`}
+      className={`${wide ? 'w-full' : 'w-72'} block min-h-9 rounded-lg px-2 py-1.5 text-[13px] leading-snug outline-none focus:ring-[3px] focus:ring-blue-700`}
       style={{ background: p.bg, color: p.fg, border: p.bd }}
     />
   )
+}
+
+/** Ô chữ nhiều dòng TỰ GIÃN theo nội dung (không phải kéo ngang / cuộn trong ô nhỏ), tối đa ~10 dòng rồi mới cuộn. */
+function AutoTextarea(props: TextareaHTMLAttributes<HTMLTextAreaElement> & { value: string; 'data-r'?: number; 'data-c'?: number; 'data-col'?: string }) {
+  const ref = useRef<HTMLTextAreaElement>(null)
+  useLayoutEffect(() => {
+    const el = ref.current
+    if (!el) return
+    el.style.height = 'auto'
+    el.style.height = `${Math.min(el.scrollHeight + 2, 220)}px`
+  }, [props.value])
+  return <textarea ref={ref} rows={1} {...props} style={{ ...props.style, resize: 'none', overflowY: 'auto', whiteSpace: 'pre-wrap' }} />
 }
 
 function statusText(st: SheetRowStatus | undefined, session: Session | null): { text: string; color: string } {
@@ -412,8 +431,29 @@ export function GradeSheetView({ cls, update, teacherName, onOpenEntry }: {
     </div>
   )
 
+  const daySessions = rows.flatMap((x) => (x.on.kind === 'one' ? [x.on.session] : []))
+  function saveDayHomework(text: string) {
+    const on = rows.filter((x) => x.on.kind === 'one')
+    if (!on.length) { toast.info('Chưa em nào có buổi ngày này — điểm danh trước; em được tạo buổi sau sẽ tự nhận bài tập của bạn cùng ngày.'); return }
+    const plan = planDayHomework(daySessions, text)
+    if (!plan.change.length) return
+    if (plan.overwrite && !confirm(`Lưu bài tập về nhà ngày ${dm(date)} cho ${plan.change.length} em?\n\n${plan.overwrite} em đang có bài tập KHÁC sẽ được thay bằng:\n"${text.trim()}"`)) return
+    const next = text.trim()
+    for (const x of on) {
+      if (x.on.kind !== 'one' || !plan.change.includes(x.on.session.id)) continue
+      w.mutate(x.studentId, date, (s) => {
+        if ((s.homework ?? '').trim() === next) return { ok: true, changed: false }
+        s.homework = next
+        s.dirty = true
+        return { ok: true, changed: true }
+      })
+    }
+    toast.info(`Đang lưu bài tập về nhà cho ${plan.change.length} em — cột trạng thái hiện ✓ khi server đã nhận.`)
+  }
+
   const banner = (
     <>
+      <DayHomeworkBox key={date} dateLabel={`${weekdayLabel(date)} ${dm(date)}`} sessions={daySessions} total={rows.length} onSave={saveDayHomework} />
       {hiddenData.length > 0 && (
         <div className="rounded-xl px-3 py-2 text-[13px]" style={{ background: '#FFFBEB', border: `1px solid ${C.gold}`, color: C.ink }} data-testid="hidden-data">
           {hiddenData.length} cột đang ẩn có dữ liệu ngày này (vẫn được tính vào tổng): {hiddenData.slice(0, 4).join(', ')}{hiddenData.length > 4 ? '…' : ''}
@@ -624,7 +664,7 @@ export function GradeSheetView({ cls, update, teacherName, onOpenEntry }: {
             </table>
           </div>
           <div className="flex flex-wrap gap-x-4 gap-y-1 px-3 py-2 text-xs" style={{ background: C.paper, color: C.muted, borderTop: `1px solid ${C.line}` }}>
-            <span><b>Enter</b> xuống ô dưới</span><span><b>← ↑ → ↓</b> di chuyển</span><span><b>đ / m / p / k</b> điểm danh</span><span><b>Space</b> tích ô</span><span><b>Ctrl+V</b> dán cả cột từ Google Sheets / Excel</span><span><b>Esc</b> hủy ô đang gõ</span><span>Gõ xong ô mới lưu · ✓ chỉ hiện khi server đã nhận</span>
+            <span><b>Enter</b> xuống ô dưới</span><span>Ô <b>Nhận xét</b>: <b>Enter</b> xuống dòng · <b>Ctrl+Enter</b> sang em sau</span><span><b>← ↑ → ↓</b> di chuyển</span><span><b>đ / m / p / k</b> điểm danh</span><span><b>Space</b> tích ô</span><span><b>Ctrl+V</b> dán cả cột từ Google Sheets / Excel</span><span><b>Esc</b> hủy ô đang gõ</span><span>Gõ xong ô mới lưu · ✓ chỉ hiện khi server đã nhận</span>
           </div>
         </div>
         {detailPanel && <div className="flex-[1_1_300px] md:max-w-[380px]">{detailPanel}</div>}
@@ -660,5 +700,38 @@ function SheetMaxInput({ value, label, onCommit }: { value: number; label: strin
       onBlur={() => { const raw = draftRef.current, n = Number(raw); if (!raw || !Number.isInteger(n) || n < 1 || n === value || !onCommit(n)) setDraft(String(value)) }}
       onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); if (e.key === 'Escape') { setDraft(String(value)); e.currentTarget.blur() } }}
       className="h-7 w-12 rounded-md text-center font-bold" style={{ border: `1px dashed ${C.muted}`, background: C.card, color: C.ink }} />
+  )
+}
+
+/** Bài tập về nhà giao cho CẢ LỚP ngày đang xem (02/12) — trước đây Bảng chấm điểm chỉ có cột chấm KẾT QUẢ
+ *  BTVN, bài tập phải nhập từng em ở Chấm từng em. Lưu cho mọi em có buổi ngày đó (qua đúng đường gửi
+ *  `useSheetWriter` → `pushSession`); em chưa có buổi tự nhận khi được tạo buổi (`siblingDefaultsFor`). */
+function DayHomeworkBox({ dateLabel, sessions, total, onSave }: { dateLabel: string; sessions: Session[]; total: number; onSave: (text: string) => void }) {
+  const cur = dayHomeworkOf(sessions)
+  const [draft, setDraft] = useState(cur.text)
+  useEffect(() => { setDraft(cur.text) }, [cur.text])
+  const plan = planDayHomework(sessions, draft)
+  const changed = plan.change.length > 0
+  return (
+    <div className="rounded-xl p-3" style={{ background: C.card, border: `1px solid ${C.line}` }} data-testid="day-homework">
+      <div className="mb-1.5 flex flex-wrap items-baseline gap-x-2 text-sm font-bold" style={{ color: C.ink }}>
+        📘 Bài tập về nhà {dateLabel} — giao cho cả lớp
+        <span className="text-xs font-normal" style={{ color: C.muted }}>
+          {sessions.length ? `${cur.filled}/${sessions.length} em có buổi đã có bài tập` : 'chưa em nào có buổi ngày này'}{total > sessions.length ? ` · ${total - sessions.length} em chưa có buổi sẽ tự nhận khi được điểm danh` : ''}
+        </span>
+      </div>
+      {cur.mixed && <div className="mb-1.5 text-xs font-semibold" style={{ color: C.amber }}>Các em đang có bài tập khác nhau — lưu sẽ áp 1 bài cho cả lớp (hỏi lại trước khi thay bài của em khác).</div>}
+      <AutoTextarea value={draft} aria-label={`Bài tập về nhà ${dateLabel} cho cả lớp`} placeholder="VD: Workbook Unit 3 trang 12–13, học thuộc 10 từ mới… (Enter xuống dòng)"
+        onChange={(e) => setDraft(e.target.value)}
+        className="block w-full min-h-10 rounded-lg px-2.5 py-2 text-[13px] leading-snug outline-none focus:ring-[3px] focus:ring-blue-700"
+        style={{ background: draft.trim() ? SHEET_PAINT.text.bg : SHEET_PAINT.empty.bg, color: C.ink, border: draft.trim() ? SHEET_PAINT.text.bd : SHEET_PAINT.empty.bd }} />
+      {changed && (
+        <div className="mt-2 flex flex-wrap items-center gap-2">
+          <Btn size="sm" kind="solid" onClick={() => onSave(draft)}>Lưu cho {plan.change.length} em</Btn>
+          <Btn size="sm" kind="ghost" onClick={() => setDraft(cur.text)}>Hoàn tác</Btn>
+          {plan.overwrite > 0 && <span className="text-xs" style={{ color: C.amber }}>{plan.overwrite} em đang có bài tập khác sẽ được thay</span>}
+        </div>
+      )}
+    </div>
   )
 }
