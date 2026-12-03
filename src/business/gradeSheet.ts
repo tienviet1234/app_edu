@@ -395,6 +395,12 @@ export function dayHomeworkOf(sessions: Array<Pick<Session, 'homework'>>): { tex
   return { text, mixed: count.size > 1 || (texts.length > 0 && texts.length < sessions.length), filled: texts.length }
 }
 
+/** Chữ đang gõ ở khung bài tập khi nội dung đã lưu đổi (đồng bộ từ máy khác / vừa lưu xong): chưa gõ gì (còn đúng
+ *  bản cũ) → theo bản mới; đang gõ dở → GIỮ chữ người dùng, không để đồng bộ ghi đè. */
+export function nextHomeworkDraft(draft: string, prevSaved: string, nextSaved: string): string {
+  return draft.trim() === prevSaved.trim() ? nextSaved : draft
+}
+
 /** Lưu bài tập cho cả lớp ngày đó: buổi nào cần đổi, và bao nhiêu em đang có bài tập KHÁC sẽ bị thay (phải hỏi lại). */
 export function planDayHomework(sessions: Array<Pick<Session, 'id' | 'homework'>>, text: string): { change: string[]; overwrite: number } {
   const next = text.trim()

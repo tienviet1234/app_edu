@@ -6,7 +6,7 @@ import { sessionScore, sessionComps } from './scoring'
 import {
   sheetGroups, cellView, applySheetEdit, paintFor, parseCellNumber, rowProgress, parsePaste, pasteTargets,
   attFromKey, sessionOnDate, dayMaxOf, ratioTotalOf, type SheetColumn,
-  dayHomeworkOf, planDayHomework,
+  dayHomeworkOf, planDayHomework, nextHomeworkDraft,
 } from './gradeSheet'
 
 const P = RUBRICS.primary
@@ -256,6 +256,11 @@ describe('bài tập về nhà cả lớp trên Bảng chấm điểm (02/12)', 
     expect(dayHomeworkOf([hw('a', 'Unit 3'), hw('b', '')])).toEqual({ text: 'Unit 3', mixed: true, filled: 1 })
     expect(dayHomeworkOf([hw('a', 'A'), hw('b', 'B'), hw('c', 'B')])).toMatchObject({ text: 'B', mixed: true })
     expect(dayHomeworkOf([hw('a', ''), hw('b', '  ')])).toEqual({ text: '', mixed: false, filled: 0 })
+  })
+  it('đồng bộ về giữa lúc gõ: chưa gõ → theo bản mới, đang gõ dở → giữ chữ đang gõ', () => {
+    expect(nextHomeworkDraft('Unit 3', 'Unit 3', 'Unit 4')).toBe('Unit 4')
+    expect(nextHomeworkDraft('', '', 'Unit 4')).toBe('Unit 4')
+    expect(nextHomeworkDraft('Unit 3 trang 12', 'Unit 3', 'Unit 4')).toBe('Unit 3 trang 12')
   })
   it('lưu cho cả lớp: chỉ đổi buổi khác nội dung; đếm em đang có bài KHÁC sẽ bị thay', () => {
     const p = planDayHomework([hw('a', 'Unit 3'), hw('b', ''), hw('c', 'Unit 2')], 'Unit 3 ')
