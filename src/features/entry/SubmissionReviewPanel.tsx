@@ -16,7 +16,7 @@ import { emptyEntry } from '@/business/seed'
 import { adoptServerSession, makeRoomForServerNo, markSessionSaved, detachDeletedSession } from '@/business/sync'
 import { isMongoid } from '@/utils/mongoid'
 import { uid } from '@/utils/uid'
-import { todayISO, viDate } from '@/utils/format'
+import { localISODate, todayISO, viDate } from '@/utils/format'
 import type { AppData, SessionEntry } from '@/types'
 import { toast } from '@/store/toastStore'
 import { AssignHomeworkModal } from './AssignHomeworkModal'
@@ -430,7 +430,11 @@ export function SubmissionReviewPanel({ classId, sessionId }: Props) {
               {selected.submitType !== 'photo' && selected.submitType !== 'quiz' && (
                 <div>
                   <div className="mb-1.5 text-xs font-bold uppercase" style={{ color: C.muted }}>Video bài nói</div>
-                  {videoUrls[sub._id] ? (
+                  {sub.videoDeletedAt ? (
+                    <p className="text-xs" style={{ color: C.muted }}>
+                      Video đã tự xóa ngày {viDate(localISODate(new Date(sub.videoDeletedAt)))} (30 ngày sau khi chấm). Điểm và nhận xét vẫn giữ nguyên.
+                    </p>
+                  ) : videoUrls[sub._id] ? (
                     <video
                       src={videoUrls[sub._id]}
                       controls

@@ -27,7 +27,7 @@
 | 16 | AI Auto-grading (Whisper + Claude) | ⏸️ Deferred | Đã thiết kế chi phí (~$10/tháng @120 học sinh), chưa triển khai |
 | 17 | Push notification khi giao bài | 🟡 Partial | Giao bài xong: học sinh nhận chuông + push ngay (`assignmentController.createAssignment` → `Notification` + `sendPushToUser`). Trước hạn nộp: nhắc cả học sinh LẪN phụ huynh (`reminderService.runReminderCheck`, cron `homework-reminders.yml`). Còn thiếu: phụ huynh chưa được báo NGAY lúc giao bài (kiểm tra code 24/11/2026) |
 | 18 | Quản lý bài tập đã giao (edit/delete UI) | ✅ Complete | Sửa: `AssignHomeworkModal` nhận `editAssignment` → `assignmentService.update`; xóa: nút xóa có hỏi lại → `assignmentService.remove` — cả 2 ở màn Duyệt bài nộp (`SubmissionReviewPanel`) |
-| 19 | Auto-xóa video sau 30 ngày | ⏳ Pending | Chưa có cron dọn video bài nộp trên R2 — video chỉ bị xóa khi xóa bài nộp (`submissionController`). Đã có cron tương tự cho ẢNH chấm AI (`cleanup-ai-photos.yml`, 30 ngày) — làm phase này nên theo cùng mẫu |
+| 19 | Auto-xóa video sau 30 ngày | 🟡 Partial | 03/12: xóa video ĐÃ CHẤM 30 ngày sau lần chấm (admin chọn) — `cleanup-videos.yml` 01:30 VN → `POST /api/cron/cleanup-videos` (`videoCleanupService`, quy tắc `utils/videoCleanup.ts` có test + test MongoDB thật `videoCleanupService.it.test.ts`). Giữ bài nộp/điểm/nhận xét, ghi `Submission.videoDeletedAt`, màn Duyệt bài nộp báo "Video đã tự xóa ngày …". CÒN LẠI (để sau): video CHƯA chấm không bao giờ bị xóa; video cũ bị thay khi nộp lại vẫn nằm trên R2 |
 
 ---
 

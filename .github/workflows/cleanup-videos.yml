@@ -1,0 +1,18 @@
+name: Cleanup graded submission videos
+
+# Phase 19 (03/12/2026): xóa video bài nộp ĐÃ CHẤM quá 30 ngày trên R2 (bài nộp, điểm, nhận xét giữ nguyên).
+# Video chưa chấm không bị xóa.
+on:
+  schedule:
+    - cron: '30 18 * * *' # 18:30 UTC = 01:30 sáng giờ Việt Nam, mỗi ngày (sau lần dọn ảnh chấm AI)
+  workflow_dispatch: {} # cho phép bấm chạy tay từ tab Actions để test
+
+jobs:
+  cleanup-videos:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Gọi /api/cron/cleanup-videos
+        run: |
+          curl --fail --show-error --silent \
+            -X POST "${{ secrets.BACKEND_URL }}/api/cron/cleanup-videos" \
+            -H "x-cron-secret: ${{ secrets.CRON_SECRET }}"

@@ -27,6 +27,8 @@ export interface Submission {
   teacherComment?: string
   teacherScore?: number
   reviewedAt?: string
+  /** Phase 19: video đã tự xóa (30 ngày sau khi chấm) — bài nộp/điểm/nhận xét vẫn còn. */
+  videoDeletedAt?: string
   createdAt: string
 }
 

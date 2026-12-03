@@ -2,6 +2,7 @@ import type { Request, Response } from 'express'
 import { runReminderCheck } from '../services/reminderService.js'
 import { runDatabaseBackup } from '../services/backupService.js'
 import { runAiPhotoCleanup } from '../services/aiGradedPhotoService.js'
+import { runVideoCleanup } from '../services/videoCleanupService.js'
 import { runBillingReminders } from '../services/billingReminderService.js'
 import { sendDataHealthAlert } from '../services/dataHealthService.js'
 import { ok, unauthorized } from '../utils/response.js'
@@ -41,6 +42,17 @@ export const cleanupAiPhotos = asyncHandler(async (req: Request, res: Response) 
     return
   }
   const result = await runAiPhotoCleanup()
+  ok(res, result)
+})
+
+/** POST /api/cron/cleanup-videos — phase 19: xóa video bài nộp ĐÃ CHẤM quá 30 ngày trên R2
+ *  (bài nộp, điểm, nhận xét giữ nguyên). Video chưa chấm không bị xóa. */
+export const cleanupVideos = asyncHandler(async (req: Request, res: Response) => {
+  if (!checkCronSecret(req)) {
+    unauthorized(res, 'Invalid cron secret.')
+    return
+  }
+  const result = await runVideoCleanup()
   ok(res, result)
 })
 

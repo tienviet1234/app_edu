@@ -23,6 +23,8 @@ export interface ISubmission extends Document {
   photos: IPhotoItem[]
   videoKey?: string               // R2 object key
   videoMimeType?: string
+  /** Phase 19: video đã được tự xóa khỏi R2 (30 ngày sau khi chấm) — bài nộp/điểm/nhận xét vẫn giữ. */
+  videoDeletedAt?: Date
   answers?: IQuizAnswer[]         // dùng khi assignment.submitType = 'quiz'
   autoScore?: number              // điểm tự chấm (0-100), dùng cho quiz
   status: SubmissionStatus
@@ -53,6 +55,7 @@ const SubmissionSchema = new Schema<ISubmission>(
     photos:       { type: [PhotoItemSchema], default: [] },
     videoKey:     { type: String },
     videoMimeType:{ type: String },
+    videoDeletedAt: { type: Date },
     answers:      { type: [QuizAnswerSchema], default: undefined },
     autoScore:    { type: Number, min: 0, max: 100 },
     status:       { type: String, enum: ['submitted', 'reviewed'], default: 'submitted' },
