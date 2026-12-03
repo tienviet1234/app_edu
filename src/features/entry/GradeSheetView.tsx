@@ -165,6 +165,8 @@ export function GradeSheetView({ cls, update, teacherName, onOpenEntry }: {
   const [crit, setCrit] = useState<string>('att')
   const cols = groups.flatMap((g) => g.cols)
   const w = useSheetWriter(cls, update, teacherName)
+  // Bài tập gõ CHƯA LƯU của từng ngày — đổi ngày rồi quay lại vẫn còn. (Hook: phải nằm TRƯỚC các return sớm.)
+  const hwDrafts = useRef(new Map<string, string>())
   const oneColor = prefs.color === 'one'
   const askedOffDay = useRef(new Set<string>())
   const bulkRef = useRef(false)
@@ -431,8 +433,6 @@ export function GradeSheetView({ cls, update, teacherName, onOpenEntry }: {
     </div>
   )
 
-  // Bài tập gõ CHƯA LƯU của từng ngày — đổi ngày rồi quay lại vẫn còn.
-  const hwDrafts = useRef(new Map<string, string>())
   const daySessions = rows.flatMap((x) => (x.on.kind === 'one' ? [x.on.session] : []))
   function saveDayHomework(text: string) {
     const on = rows.filter((x) => x.on.kind === 'one')
