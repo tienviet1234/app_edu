@@ -89,6 +89,9 @@ function NumCell({ value, max, style, disabled, label, r, c, big, colId, onCommi
   )
 }
 
+/** Server giữ nhận xét tối đa 2.000 ký tự (Score.note, scoreBodySchema) — quá là CẢ lần lưu bị từ chối. */
+const NOTE_MAX = 2000
+
 function TextCell({ value, label, r, c, onCommit, onNav, wide, colId }: { value: string; label: string; r: number; c: number; wide?: boolean; colId: string; onCommit: (v: string) => void; onNav: (e: ReactKeyboardEvent<HTMLElement>, s: boolean, e2: boolean) => void }) {
   const [draft, setDraftState] = useState(value)
   const draftRef = useRef(value)
@@ -98,7 +101,8 @@ function TextCell({ value, label, r, c, onCommit, onNav, wide, colId }: { value:
   useEffect(() => { setDraft(value) }, [value])
   const p = (draft.trim() ? SHEET_PAINT.text : SHEET_PAINT.empty)
   return (
-    <AutoTextarea
+    <>
+    <AutoTextarea maxLength={NOTE_MAX}
       value={draft} data-r={r} data-c={c} data-col={colId} aria-label={label}
       placeholder="Ghi nhận xét… (Enter xuống dòng · Ctrl+Enter sang em sau)"
       onChange={(e) => setDraft(e.target.value)}
@@ -113,20 +117,23 @@ function TextCell({ value, label, r, c, onCommit, onNav, wide, colId }: { value:
         if (e.key === 'ArrowUp' && el.selectionStart !== 0) return
         onNav(e, el.selectionStart === 0 && el.selectionEnd === 0, el.selectionStart === el.value.length)
       }}
-      className={`${wide ? 'w-full' : 'w-72'} block min-h-9 rounded-lg px-2 py-1.5 text-[13px] leading-snug outline-none focus:ring-[3px] focus:ring-blue-700`}
+      className={`${wide ? 'w-full' : 'w-64'} block min-h-9 rounded-lg px-2 py-1.5 text-left text-[13px] leading-snug outline-none focus:ring-[3px] focus:ring-blue-700`}
       style={{ background: p.bg, color: p.fg, border: p.bd }}
     />
+    {draft.length > NOTE_MAX - 300 && <div className="mt-0.5 text-right text-[11px]" style={{ color: draft.length >= NOTE_MAX ? C.rose : C.amber }}>{draft.length.toLocaleString('vi-VN')}/{NOTE_MAX.toLocaleString('vi-VN')} ký tự</div>}
+    </>
   )
 }
 
-/** Ô chữ nhiều dòng TỰ GIÃN theo nội dung (không phải kéo ngang / cuộn trong ô nhỏ), tối đa ~10 dòng rồi mới cuộn. */
+/** Ô chữ nhiều dòng TỰ GIÃN theo nội dung (không phải kéo ngang / cuộn trong ô nhỏ). 03/12: trần 220px (~10 dòng)
+ *  làm dòng đầu bị đẩy khuất khi viết dài — nâng lên 640px (~30 dòng), quá nữa mới cuộn. */
 function AutoTextarea(props: TextareaHTMLAttributes<HTMLTextAreaElement> & { value: string; 'data-r'?: number; 'data-c'?: number; 'data-col'?: string }) {
   const ref = useRef<HTMLTextAreaElement>(null)
   useLayoutEffect(() => {
     const el = ref.current
     if (!el) return
     el.style.height = 'auto'
-    el.style.height = `${Math.min(el.scrollHeight + 2, 220)}px`
+    el.style.height = `${Math.min(el.scrollHeight + 2, 640)}px`
   }, [props.value])
   return <textarea ref={ref} rows={1} {...props} style={{ ...props.style, resize: 'none', overflowY: 'auto', whiteSpace: 'pre-wrap' }} />
 }
@@ -163,7 +170,12 @@ export function GradeSheetView({ cls, update, teacherName, onOpenEntry }: {
   const allGroups = useMemo(() => sheetGroups(r), [r])
   const groups = useMemo(() => arrangeGroups(allGroups, prefs), [allGroups, prefs])
   const [crit, setCrit] = useState<string>('att')
-  const cols = groups.flatMap((g) => g.cols)
+  // Nhận xét luôn là cột CUỐI, ghim mép phải (03/12): bảng rộng hơn màn hình laptop (Lớp 7: 1.497px trong khung
+  // 1.016–1.246px) nên cột nhận xét bị khuất nửa, chữ "mất", thanh kéo ngang nằm tận đáy bảng không ai thấy.
+  const bodyGroups = groups.filter((g) => g.key !== 'note')
+  const noteGroup = groups.find((g) => g.key === 'note') ?? null
+  const cols = [...bodyGroups, ...(noteGroup ? [noteGroup] : [])].flatMap((g) => g.cols)
+  const noteIdx = cols.findIndex((c) => c.cell.kind === 'note')
   const w = useSheetWriter(cls, update, teacherName)
   // Bài tập gõ CHƯA LƯU của từng ngày — đổi ngày rồi quay lại vẫn còn. (Hook: phải nằm TRƯỚC các return sớm.)
   const hwDrafts = useRef(new Map<string, string>())
@@ -172,6 +184,9 @@ export function GradeSheetView({ cls, update, teacherName, onOpenEntry }: {
   const bulkRef = useRef(false)
   const [bulk, setBulk] = useState(false)
   const tableRef = useRef<HTMLDivElement>(null)
+  // Cột cuối (nhận xét + tổng + lưu) ghim mép phải trên máy tính; điện thoại "Xem cả bảng" thì không ghim (màn quá hẹp).
+  const pinRight = phone ? '' : 'sticky right-0'
+  const pinEdge = phone ? { borderLeft: `1px solid ${C.line}` } : { borderLeft: `2px solid ${C.line}`, boxShadow: '-6px 0 8px -6px rgba(15,23,42,.18)' }
 
   const rows: Row[] = cls.students.map((st) => ({ studentId: st.id, name: st.name, on: sessionOnDate(st.sessions, date) }))
   const sessionsToday = rows.flatMap((x) => (x.on.kind === 'one' ? [x.on.session] : []))
@@ -556,7 +571,7 @@ export function GradeSheetView({ cls, update, teacherName, onOpenEntry }: {
                       const cIdx = cols.indexOf(c)
                       return (
                         <label key={c.id} className={`flex flex-col items-center gap-1 text-xs ${c.cell.kind === 'note' ? 'w-full items-stretch' : ''}`} style={{ color: C.muted }}>
-                          {c.cell.kind !== 'note' && c.cell.kind !== 'att' && <span className="max-w-[90px] truncate" title={c.full}>{c.label} {c.hint}</span>}
+                          {c.cell.kind !== 'note' && c.cell.kind !== 'att' && <span className="max-w-[120px] text-center leading-tight" title={c.full}>{c.label} {c.hint}</span>}
                           {renderCell(row, rIdx, c, cIdx, true)}
                         </label>
                       )
@@ -594,33 +609,38 @@ export function GradeSheetView({ cls, update, teacherName, onOpenEntry }: {
               <thead>
                 <tr>
                   <th rowSpan={3} className="sticky left-0 z-20 min-w-[160px] px-3 text-left align-bottom" style={{ background: C.paper, borderRight: `2px solid ${C.line}`, borderBottom: `1px solid ${C.line}`, color: C.ink }}>Học sinh</th>
-                  {groups.map((g) => (
+                  {bodyGroups.map((g) => (
                     <th key={g.key} colSpan={g.cols.length} className="px-2 py-1.5 text-center text-[13px] font-bold" style={{ background: g.key === 'att' || g.key === 'note' ? C.paper : '#EEF2FF', color: C.board, borderRight: `1px solid ${C.line}`, borderBottom: `1px solid ${C.line}` }}>
                       {g.label}{g.max != null ? ` · ${g.max}` : ''} <span className="font-medium" style={{ color: C.muted }}>· {countFor(g)}</span>
                       {g.cols.some((c) => c.cell.kind === 'tick') && <button type="button" onClick={() => tickAll(g)} className="ml-2 rounded-md px-1.5 text-[11px] font-bold" style={{ color: C.board2, border: `1px solid ${C.line}`, background: C.card }}>Tích đủ cả lớp</button>}
                     </th>
                   ))}
-                  <th rowSpan={3} className="px-2 align-bottom" style={{ background: C.paper, borderBottom: `1px solid ${C.line}`, borderRight: `1px solid ${C.line}`, color: C.ink }}>Tổng<br />/100</th>
-                  <th rowSpan={3} className="px-2 align-bottom" style={{ background: C.paper, borderBottom: `1px solid ${C.line}`, borderRight: `1px solid ${C.line}`, color: C.ink }}>Lưu</th>
-                  <th rowSpan={3} style={{ background: C.paper, borderBottom: `1px solid ${C.line}` }}><span className="sr-only">Chi tiết</span></th>
+                  <th rowSpan={3} className={`${pinRight} z-20 min-w-[272px] px-2 align-bottom text-left`} style={{ background: C.paper, borderBottom: `2px solid ${C.line}`, ...pinEdge, color: C.ink }}>
+                    {noteGroup ? <><span className="font-bold" style={{ color: C.board }}>Nhận xét</span> <span className="font-medium" style={{ color: C.muted }}>· {countFor(noteGroup)}</span><br /></> : null}
+                    <span className="text-[12px] font-medium" style={{ color: C.muted }}>Tổng /100 · Lưu · Chi tiết</span>
+                  </th>
                 </tr>
                 <tr>
-                  {groups.flatMap((g) => g.cols).map((c) => (
-                    <th key={c.id} title={c.full} className="px-1.5 py-1 text-center text-[12px] font-semibold" style={{ background: C.paper, color: C.ink, borderRight: `1px solid ${C.line}`, borderBottom: `1px solid ${C.line}` }}>
+                  {bodyGroups.flatMap((g) => g.cols).map((c) => (
+                    <th key={c.id} title={c.full} className="min-w-[76px] max-w-[120px] px-1.5 py-1 text-center text-[12px] font-semibold leading-tight [overflow-wrap:anywhere]" style={{ background: C.paper, color: C.ink, borderRight: `1px solid ${C.line}`, borderBottom: `1px solid ${C.line}` }}>
                       {c.label}{c.hint ? <><br /><span className="font-normal" style={{ color: C.muted }}>{c.hint}</span></> : null}
                     </th>
                   ))}
                 </tr>
                 <tr>
-                  {groups.map((g) => {
+                  {bodyGroups.map((g) => {
                     const comp = maxComps.find((x) => x.key === g.key)
                     if (!comp) return <th key={g.key} colSpan={g.cols.length} style={{ background: C.paper, borderRight: `1px solid ${C.line}`, borderBottom: `2px solid ${C.line}` }} />
                     const dmx = dayMaxOf(comp, sessionsToday)
                     return (
-                      <th key={g.key} colSpan={g.cols.length} className="px-2 py-1 text-[12px] font-medium" style={{ background: dmx.custom ? '#FFFBEB' : C.paper, color: C.muted, borderRight: `1px solid ${C.line}`, borderBottom: `2px solid ${C.line}` }}>
-                        Số câu buổi này{' '}
-                        <SheetMaxInput value={dmx.value} label={`Số câu ${comp.label} ngày ${dm(date)}`} onCommit={(n) => setDayMax(comp.key, comp.label, n)} />
-                        {dmx.mixed ? <span style={{ color: C.amber }}> (mỗi em khác nhau)</span> : dmx.custom ? <span style={{ color: C.amber }}> (đổi từ {comp.max})</span> : null}
+                      <th key={g.key} colSpan={g.cols.length} title="Số câu buổi này" className="px-2 py-1.5 align-top text-[12px] font-medium" style={{ background: dmx.custom ? '#FFFBEB' : C.paper, color: C.muted, borderRight: `1px solid ${C.line}`, borderBottom: `2px solid ${C.line}` }}>
+                        {/* 03/12: cùng 1 khuôn ở MỌI cột (nhãn 1 dòng → ô số → ghi chú bên dưới) — trước đây cột hẹp
+                            xuống 3–4 dòng còn cột rộng nằm 1 dòng, các ô số lệch cao thấp. */}
+                        <div className="flex flex-col items-center gap-1" data-testid="day-max">
+                          <span className="whitespace-nowrap leading-none">Số câu</span>
+                          <SheetMaxInput value={dmx.value} label={`Số câu ${comp.label} ngày ${dm(date)}`} onCommit={(n) => setDayMax(comp.key, comp.label, n)} />
+                          {dmx.mixed ? <span className="leading-tight" style={{ color: C.amber }}>mỗi em khác nhau</span> : dmx.custom ? <span className="leading-tight" style={{ color: C.amber }}>đổi từ {comp.max}</span> : null}
+                        </div>
                       </th>
                     )
                   })}
@@ -647,13 +667,18 @@ export function GradeSheetView({ cls, update, teacherName, onOpenEntry }: {
                       </td>
                       {s ? (
                         <>
-                          {cols.map((c, cIdx) => <td key={c.id} className="px-1 py-1 text-center" style={{ borderRight: `1px solid ${C.line}`, borderBottom: `1px solid ${C.line}` }}>{renderCell(row, rIdx, c, cIdx)}</td>)}
-                          <td className="px-1.5 text-center" style={{ borderRight: `1px solid ${C.line}`, borderBottom: `1px solid ${C.line}` }}><span className="inline-block min-w-10 rounded-lg px-1.5 py-1 text-[15px] font-black" style={totalStyle(t)} data-testid="row-total">{t ?? '—'}</span></td>
-                          <td className="min-w-[140px] max-w-[220px] px-2 text-[12px] font-bold leading-tight" style={{ color: stt.color, borderRight: `1px solid ${C.line}`, borderBottom: `1px solid ${C.line}` }} data-testid="row-status">{stt.text}</td>
-                          <td className="px-1.5" style={{ borderBottom: `1px solid ${C.line}` }}><button type="button" onClick={() => setDetail(row.studentId)} className="h-8 rounded-lg px-2 text-xs font-bold" style={{ color: C.board, border: `1px solid ${C.line}`, background: C.card }}>Chi tiết</button></td>
+                          {cols.map((c, cIdx) => c.cell.kind === 'note' ? null : <td key={c.id} className="px-1 py-1 text-center" style={{ borderRight: `1px solid ${C.line}`, borderBottom: `1px solid ${C.line}` }}>{renderCell(row, rIdx, c, cIdx)}</td>)}
+                          <td className={`${pinRight} z-10 px-1.5 py-1 align-top`} style={{ background: rowBg, borderBottom: `1px solid ${C.line}`, ...pinEdge }}>
+                            {noteIdx >= 0 && renderCell(row, rIdx, cols[noteIdx], noteIdx)}
+                            <div className={`${noteIdx >= 0 ? 'mt-1' : ''} flex items-center gap-2`}>
+                              <span className="inline-block min-w-10 rounded-lg px-1.5 py-0.5 text-center text-[14px] font-black" style={totalStyle(t)} data-testid="row-total">{t ?? '—'}</span>
+                              <span className="min-w-0 flex-1 text-[12px] font-bold leading-tight" style={{ color: stt.color }} data-testid="row-status">{stt.text}</span>
+                              <button type="button" onClick={() => setDetail(row.studentId)} className="h-7 shrink-0 rounded-lg px-2 text-xs font-bold" style={{ color: C.board, border: `1px solid ${C.line}`, background: C.card }}>Chi tiết</button>
+                            </div>
+                          </td>
                         </>
                       ) : (
-                        <td colSpan={cols.length + 3} className="px-3 py-1.5" style={{ borderBottom: `1px solid ${C.line}`, background: C.paper }}>
+                        <td colSpan={cols.length - (noteIdx >= 0 ? 1 : 0) + 1} className="px-3 py-1.5" style={{ borderBottom: `1px solid ${C.line}`, background: C.paper }}>
                           {row.on.kind === 'none'
                             ? <><button type="button" onClick={() => void createFor(row.studentId, row.name)} className="h-8 rounded-lg px-3 text-[13px]" style={{ border: `1px dashed ${C.muted}`, color: C.ink, background: C.card }}>+ Tạo buổi {dm(date)} cho em này</button><span className="ml-2 text-xs" style={{ color: C.muted }}>Tạo buổi = tính học phí, sẽ hỏi lại trước khi tạo.</span></>
                             : <span className="text-[13px]" style={{ color: C.rose }}>Có {row.on.kind === 'dup' ? row.on.count : 2} buổi cùng ngày — sửa ở "🔧 Sửa số buổi" trước (trùng ngày làm học phí đếm dư).</span>}

@@ -6,7 +6,7 @@ import { sessionScore, sessionComps } from './scoring'
 import {
   sheetGroups, cellView, applySheetEdit, paintFor, parseCellNumber, rowProgress, parsePaste, pasteTargets,
   attFromKey, sessionOnDate, dayMaxOf, ratioTotalOf, type SheetColumn,
-  dayHomeworkOf, planDayHomework, nextHomeworkDraft,
+  dayHomeworkOf, planDayHomework, nextHomeworkDraft, headLabel,
 } from './gradeSheet'
 
 const P = RUBRICS.primary
@@ -41,6 +41,25 @@ describe('sheetGroups — cột = đúng tiêu chí phiếu chấm', () => {
     expect(g.map((x) => x.key)).toEqual(['att', 'hw', 'vocab', 'attitude', 'x_speak', 'note'])
     expect(g.find((x) => x.key === 'vocab')!.label).toBe('Từ mới')
     expect(g.find((x) => x.key === 'x_speak')!.cols[0].id).toBe('x_speak:score')
+  })
+})
+
+describe('headLabel — tiêu đề cột đủ chữ (03/12: trước cắt "Chủ động ph…")', () => {
+  it('giữ nguyên vế đầu, không cắt ở 14 ký tự', () => {
+    expect(headLabel('Chủ động phát biểu, trả lời, hỏi khi chưa hiểu và tham gia hoạt động học')).toBe('Chủ động phát biểu')
+    expect(headLabel('Có ý thức hoàn thành nhiệm vụ, không cần cô nhắc nhiều; mang đủ tài liệu')).toBe('Có ý thức hoàn thành nhiệm vụ')
+    expect(headLabel('Tự giác sửa lỗi')).toBe('Tự giác sửa lỗi')
+    expect(headLabel('Làm đầy đủ tất cả bài tập (có ghi chép)')).toBe('Làm đầy đủ tất cả bài tập')
+  })
+  it('chỉ cắt khi vế đầu quá dài; nhãn bắt đầu bằng dấu phẩy vẫn có chữ', () => {
+    const long = 'Thành tích nổi bật trong tháng khi tham gia các hoạt động ngoại khóa của trung tâm'
+    expect(headLabel(long)).toHaveLength(48)
+    expect(headLabel(long).endsWith('…')).toBe(true)
+    expect(headLabel(', lạ')).toBe(', lạ')
+  })
+  it('cột Thái độ Cấp 1 hiện đủ vế đầu của từng mục', () => {
+    expect(sheetGroups(P).find((x) => x.key === 'attitude')!.cols.map((c) => c.label)).toEqual(
+      ['Chủ động phát biểu', 'Chú ý nghe giảng', 'Làm việc nghiêm túc với bạn', 'Có chuẩn bị bài cũ', 'Có ý thức hoàn thành nhiệm vụ'])
   })
 })
 

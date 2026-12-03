@@ -27,8 +27,11 @@ export interface SheetColumn {
 
 export interface SheetGroup { key: string; label: string; max: number | null; cols: SheetColumn[] }
 
-const short = (s: string, n = 14) => {
-  const first = s.split(/[,;(]/)[0].trim()
+/** Tiêu đề cột: vế ĐẦU của nhãn (trước dấu phẩy / chấm phẩy / ngoặc), ĐỦ CHỮ — tiêu đề tự xuống dòng.
+ *  Trước 03/12 cắt ở 14 ký tự ("Chủ động ph…", "Tập trung t…") — giáo viên không biết cột nào là gì.
+ *  Chỉ cắt khi vế đầu quá dài (> 48 ký tự); nhãn đầy đủ vẫn ở `full` (di chuột vào tiêu đề để xem). */
+export const headLabel = (s: string, n = 48) => {
+  const first = s.split(/[,;(]/)[0].trim() || s.trim()
   return first.length <= n ? first : `${first.slice(0, n - 1).trimEnd()}…`
 }
 
@@ -40,11 +43,11 @@ export function sheetGroups(r: Pick<RubricDef, 'comps'>): SheetGroup[] {
     if (c.type === 'score') cols.push({ id: `${c.key}:score`, cell: { kind: 'score', comp: c.key }, label: 'Điểm', hint: `/${c.max}`, full: c.label })
     if (c.type === 'choice') cols.push({ id: `${c.key}:choice`, cell: { kind: 'choice', comp: c.key }, label: 'Mức', hint: '', full: c.label })
     if (c.type === 'parts') {
-      for (const p of c.parts ?? []) cols.push({ id: `${c.key}:part:${p.id}`, cell: { kind: 'part', comp: c.key, part: p.id }, label: short(p.label), hint: `/${p.max}`, full: `${c.label} · ${p.label}` })
+      for (const p of c.parts ?? []) cols.push({ id: `${c.key}:part:${p.id}`, cell: { kind: 'part', comp: c.key, part: p.id }, label: headLabel(p.label), hint: `/${p.max}`, full: `${c.label} · ${p.label}` })
       if (c.zeroLabel) cols.push({ id: `${c.key}:skip`, cell: { kind: 'skip', comp: c.key }, label: 'Không nộp', hint: '0đ', full: `${c.label} · ${c.zeroLabel}` })
     }
     if (c.type === 'ticks') {
-      for (const it of c.items ?? []) cols.push({ id: `${c.key}:tick:${it.id}`, cell: { kind: 'tick', comp: c.key, item: it.id }, label: short(it.label, 12), hint: `${it.pts}đ`, full: `${c.label} · ${it.label}` })
+      for (const it of c.items ?? []) cols.push({ id: `${c.key}:tick:${it.id}`, cell: { kind: 'tick', comp: c.key, item: it.id }, label: headLabel(it.label), hint: `${it.pts}đ`, full: `${c.label} · ${it.label}` })
     }
     for (const ev of c.evidence ?? []) {
       if (ev.type === 'ratio') cols.push({ id: `${c.key}:ratio:${ev.key}`, cell: { kind: 'ratio', comp: c.key, ev: ev.key }, label: ev.label, hint: ev.unit ?? 'câu đúng', full: `${c.label} · ${ev.label}` })
