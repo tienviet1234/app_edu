@@ -372,13 +372,15 @@ export function sessionDetailRowsForSheet(details: TuitionSessionDetailRow[], wi
     d.date ? `${weekdayLabel(d.date)} ${viDate(d.date)}` : '',
     scoresLines(d.scores),
     d.parentStatus ?? (d.isAuto ? '' : d.status),
+    // Bài tập về nhà giao buổi đó (admin yêu cầu 03/12) — cột CUỐI để các cột cũ giữ nguyên vị trí giáo viên đã quen.
+    d.homework?.trim() ?? '',
     ...(withAmount ? [d.amount ?? ''] : []),
   ])
 }
 
 function sessionDetailSheet(input: TuitionSessionDetailRow[], withAmount: boolean): XLSX.WorkSheet {
-  const headers = ['Học sinh', 'STT', 'Buổi', 'Ngày học', 'Điểm số', 'Từ vựng và cấu trúc cần lưu ý', ...(withAmount ? ['Số tiền (VNĐ)'] : [])]
-  const widths = [18, 5, 20, 15, 60, 45, ...(withAmount ? [14] : [])]
+  const headers = ['Học sinh', 'STT', 'Buổi', 'Ngày học', 'Điểm số', 'Từ vựng và cấu trúc cần lưu ý', 'Bài tập về nhà', ...(withAmount ? ['Số tiền (VNĐ)'] : [])]
+  const widths = [18, 5, 20, 15, 60, 45, 40, ...(withAmount ? [14] : [])]
   // Cùng thứ tự với `sessionDetailRowsForSheet` (gộp ô "Học sinh" phải khớp đúng dòng).
   const details = orderSessionRowsForExport(input)
   const body = sessionDetailRowsForSheet(input, withAmount)

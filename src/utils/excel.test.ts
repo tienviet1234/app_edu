@@ -33,16 +33,21 @@ describe('file gửi phụ huynh — bảng chi tiết từng buổi (mẫu giá
     expect(rows[0][5]).toBe('ĐÃ LÀM BÀI TẬP VỀ NHÀ.')
   })
 
+  it('Bài tập về nhà (03/12): cột sau Nhận xét, nguyên văn bài giao buổi đó (nhiều dòng giữ nguyên); buổi không giao / dòng TỔNG CỘNG để trống', () => {
+    const rows = sessionDetailRowsForSheet([row({ homework: 'Workbook Unit 3 trang 12\nHọc 10 từ mới ' }), row({ no: 2, homework: '' }), row({ no: '—', date: '', homework: '', status: 'TỔNG CỘNG' })], false)
+    expect(rows.map((r) => r[6])).toEqual(['Workbook Unit 3 trang 12\nHọc 10 từ mới', '', ''])
+  })
+
   it('Tên học sinh chỉ ghi ở dòng đầu của mỗi em (các dòng sau gộp ô), sang em khác ghi lại', () => {
     const rows = sessionDetailRowsForSheet([row({}), row({ no: 2 }), row({ studentName: 'Kim Ngân', no: 1 })], false)
     expect(rows.map((r) => r[0])).toEqual(['Hữu Phước', '', 'Kim Ngân'])
   })
 
-  it('6 cột (Học sinh, STT, Buổi, Ngày học, Điểm số, Nhận xét); có cột Số tiền khi xuất Tổng quan học phí; ngày ghi kèm thứ', () => {
-    expect(sessionDetailRowsForSheet([row({})], false)[0]).toHaveLength(6)
+  it('7 cột (Học sinh, STT, Buổi, Ngày học, Điểm số, Nhận xét, Bài tập về nhà); có cột Số tiền CUỐI khi xuất Tổng quan học phí; ngày ghi kèm thứ', () => {
+    expect(sessionDetailRowsForSheet([row({})], false)[0]).toHaveLength(7)
     const withAmount = sessionDetailRowsForSheet([row({ amount: '75.000đ' })], true)[0]
-    expect(withAmount).toHaveLength(7)
-    expect(withAmount[6]).toBe('75.000đ')
+    expect(withAmount).toHaveLength(8)
+    expect(withAmount[7]).toBe('75.000đ')
     expect(withAmount[3]).toBe('T7 10/10/2026')
   })
 

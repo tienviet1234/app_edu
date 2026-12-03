@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest'
 import { compScore, compHasData, sessionScore, rescaleComp, detectMissingComps, applyPercentToComp, resolveComp, sessionComps, LEGACY_ATTITUDE_PARTS } from './scoring'
 import { emptyEntry } from './seed'
 import { RUBRICS } from '@/constants/rubrics'
-import { scoreBodySchema } from '../../server/src/schemas/lmsSchemas'
+import { toNumberRecord, toNestedNumberRecord } from '../../server/src/utils/numberRecord'
 import type { ClassData, RubricComponent, RubricDef, Session, SessionEntry } from '@/types'
 
 describe('Thái độ học tập Cấp 1 kiểu CŨ (trước 06/10) — giữ nguyên thang 10, không tính 0', () => {
@@ -144,11 +144,10 @@ describe('compHasData', () => {
 describe('ô bị xóa trắng: tổng máy tính = tổng tính từ đúng bản server lưu (22/11)', () => {
   const primary = RUBRICS.primary
   const video = primary.comps.find((c) => c.key === 'video')!
-  // Đi qua ĐÚNG bộ kiểm tra dữ liệu của server (Zod scoreBodySchema) — server lưu đúng thứ này.
-  const ID = 'a'.repeat(24)
+  // Đi qua ĐÚNG hàm server dùng để lưu ô số (Zod scoreBodySchema gọi toNumberRecord / toNestedNumberRecord).
   const viaServer = (e: SessionEntry): SessionEntry => {
-    const p = scoreBodySchema.parse({ classId: ID, sessionId: ID, studentId: ID, ...JSON.parse(JSON.stringify(e)) })
-    return { ...emptyEntry(), ...p, note: p.note ?? '' } as unknown as SessionEntry
+    const sent = JSON.parse(JSON.stringify(e)) as SessionEntry
+    return { ...sent, scores: toNumberRecord(sent.scores), parts: toNestedNumberRecord(sent.parts) }
   }
   it('"nhiều phần" chỉ còn ô rỗng → CHƯA chấm (trước: có chấm 0 điểm, máy lưu 80 trong khi mọi màn khác hiện 100)', () => {
     expect(compHasData(video, entry({ parts: { video: { full: '' } } }))).toBe(false)

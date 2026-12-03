@@ -34,6 +34,9 @@ const step = (label, cmd, args, cwd = ROOT) => {
 }
 
 step('Lint (oxlint)', 'npm', ['run', 'lint'])
+// 03/12: Vercel chỉ cài thư viện thư mục gốc — file server mà app nạp (kể cả gián tiếp) không được dùng zod/mongoose…
+// (22/11–03/12 bản dựng Vercel hỏng 6 lần liền mà máy dev vẫn đạt vì có server/node_modules).
+step('App không nạp thư viện riêng của server (bản dựng Vercel)', 'node', ['scripts/checkFrontendServerImports.mjs'])
 step('Test frontend (tính điểm, học phí, đồng bộ…)', 'npm', ['run', 'test'])
 step('Build frontend', 'npm', ['run', 'build'])
 step('Test server (quy tắc an toàn dữ liệu)', 'npm', ['run', 'test'], join(ROOT, 'server'))
