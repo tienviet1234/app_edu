@@ -1,6 +1,7 @@
 import mongoose from 'mongoose'
 import { uploadBufferToR2, listR2Keys, deleteVideoFromR2 } from './storageService.js'
 import { backupsToDelete } from '../utils/backupRetention.js'
+import { dumpToGzip, type BackupDump } from '../utils/backupDump.js'
 
 const BACKUP_PREFIX = 'backups/'
 
@@ -24,35 +25,36 @@ interface BackupResult {
   deletedOld: number
 }
 
-/** Nội dung file sao lưu: mọi collection, trừ token và mật khẩu. */
-export async function buildBackupDump(): Promise<{ dump: Record<string, unknown[]>; documents: number; collections: number }> {
+/** Mọi collection, trừ token và mật khẩu — đọc lần lượt từng bản ghi, không nạp hết vào bộ nhớ. */
+export async function buildBackupDump(): Promise<BackupDump> {
   const db = mongoose.connection.db
   if (!db) throw new Error('Database chưa kết nối.')
 
-  const collections = (await db.listCollections().toArray()).filter((c) => !SKIP_COLLECTIONS.has(c.name))
-  const dump: Record<string, unknown[]> = {}
-  let totalDocs = 0
-
-  for (const { name } of collections) {
-    const projection = SENSITIVE_FIELDS[name]?.reduce((p, f) => ({ ...p, [f]: 0 }), {} as Record<string, number>)
-    const docs = await db.collection(name).find({}, projection ? { projection } : undefined).toArray()
-    dump[name] = docs
-    totalDocs += docs.length
-  }
-  return { dump, documents: totalDocs, collections: collections.length }
+  const names = (await db.listCollections().toArray()).map((c) => c.name).filter((n) => !SKIP_COLLECTIONS.has(n)).sort()
+  return dumpToGzip(names.map((name) => {
+    const projection = Object.fromEntries((SENSITIVE_FIELDS[name] ?? []).map((f) => [f, 0]))
+    return { name, docs: db.collection(name).find({}, { projection }) }
+  }))
 }
 
+let running: Promise<BackupResult> | null = null
+
 /** Sao lưu toàn bộ collection trong MongoDB đang kết nối (server đã connect
- *  sẵn khi khởi động — không cần MONGO_URI riêng ở đây) thành 1 file JSON,
+ *  sẵn khi khởi động — không cần MONGO_URI riêng ở đây) thành 1 file JSON nén gzip,
  *  đẩy lên Cloudflare R2 (cùng bucket với video, tiền tố "backups/"). Dọn bản cũ
- *  theo backupsToDelete: phát hiện lỗi muộn vẫn còn bản để lấy lại. */
-export async function runDatabaseBackup(): Promise<BackupResult> {
-  const { dump, documents: totalDocs, collections } = await buildBackupDump()
+ *  theo backupsToDelete: phát hiện lỗi muộn vẫn còn bản để lấy lại.
+ *  Lịch tự động trùng lúc admin bấm "Sao lưu ngay" thì dùng chung 1 lần chạy. */
+export function runDatabaseBackup(): Promise<BackupResult> {
+  running ??= backupOnce().finally(() => { running = null })
+  return running
+}
+
+async function backupOnce(): Promise<BackupResult> {
+  const { gzip, documents, collections } = await buildBackupDump()
 
   const timestamp = new Date().toISOString().replace(/[:.]/g, '-')
-  const key = `${BACKUP_PREFIX}db-${timestamp}.json`
-  const buffer = Buffer.from(JSON.stringify(dump))
-  await uploadBufferToR2(buffer, key, 'application/json')
+  const key = `${BACKUP_PREFIX}db-${timestamp}.json.gz`
+  await uploadBufferToR2(gzip, key, 'application/gzip')
 
   const existing = await listR2Keys(BACKUP_PREFIX)
   const toDelete = backupsToDelete(existing.map((o) => o.key), Date.now())
@@ -63,8 +65,8 @@ export async function runDatabaseBackup(): Promise<BackupResult> {
   return {
     key,
     collections,
-    documents: totalDocs,
-    sizeBytes: buffer.byteLength,
+    documents,
+    sizeBytes: gzip.byteLength,
     deletedOld: toDelete.length,
   }
 }

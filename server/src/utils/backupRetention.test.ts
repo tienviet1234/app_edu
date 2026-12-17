@@ -11,6 +11,10 @@ describe('backupsToDelete (phát hiện lỗi muộn vẫn còn bản để lấ
   it('chưa quá 60 bản: không xóa gì', () => {
     expect(backupsToDelete(twoPerDay(30), NOW)).toEqual([])
   })
+  it('file nén .json.gz (từ 17/12) được tính chung với file .json cũ', () => {
+    const keys = twoPerDay(100).map((k, i) => (i < 80 ? `${k}.gz` : k))
+    expect(backupsToDelete(keys, NOW).map((k) => k.replace(/\.gz$/, ''))).toEqual(backupsToDelete(twoPerDay(100), NOW))
+  })
   it('luôn giữ 60 bản mới nhất', () => {
     const keys = twoPerDay(100)
     const gone = new Set(backupsToDelete(keys, NOW))

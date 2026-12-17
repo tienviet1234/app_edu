@@ -1,3 +1,4 @@
+import { gunzipSync } from 'node:zlib'
 import { Types } from 'mongoose'
 
 const HEX_ID = /^[0-9a-f]{24}$/
@@ -22,6 +23,12 @@ function reviveValue(key: string, value: unknown): unknown {
  *  liệu — phải đổi về đúng kiểu trước khi ghi. */
 export function reviveBackupDoc(doc: Record<string, unknown>): Record<string, unknown> {
   return Object.fromEntries(Object.entries(doc).map(([k, v]) => [k, reviveValue(k, v)]))
+}
+
+/** Nội dung file sao lưu: nén gzip (từ 17/12) hoặc JSON thuần (trước đó). */
+export function parseBackupFile(file: Buffer): Record<string, Array<Record<string, unknown>>> {
+  const isGzip = file[0] === 0x1f && file[1] === 0x8b
+  return JSON.parse((isGzip ? gunzipSync(file) : file).toString('utf8'))
 }
 
 /** Chỉ cho khôi phục vào MongoDB trên chính máy này: nạp nhầm vào database thật là

@@ -2,9 +2,10 @@ const KEEP_LATEST = 60 // 2 bản/ngày → khoảng 1 tháng gần nhất
 const WEEKLY_FOR_DAYS = 180
 const DAY = 24 * 3600 * 1000
 
-/** Thời điểm tạo bản sao lưu, đọc từ tên file `backups/db-2026-11-04T19-00-12-345Z.json`. */
+/** Thời điểm tạo bản sao lưu, đọc từ tên file `backups/db-2026-11-04T19-00-12-345Z.json`
+ *  (từ 17/12 là `.json.gz`). */
 function backupTime(key: string): number | null {
-  const m = /db-(\d{4}-\d{2}-\d{2})T(\d{2})-(\d{2})-(\d{2})-(\d{3})Z\.json$/.exec(key)
+  const m = /db-(\d{4}-\d{2}-\d{2})T(\d{2})-(\d{2})-(\d{2})-(\d{3})Z\.json(\.gz)?$/.exec(key)
   if (!m) return null
   const t = Date.parse(`${m[1]}T${m[2]}:${m[3]}:${m[4]}.${m[5]}Z`)
   return Number.isNaN(t) ? null : t
